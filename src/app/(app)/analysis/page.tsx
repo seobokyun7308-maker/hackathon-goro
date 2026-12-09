@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { deleteStatement } from "@/app/actions/books";
 import { FromJournalButton, StatementButton, StatementImport } from "@/components/books";
+import { DocImport } from "@/components/doc-import";
 import { ActionButton } from "@/components/forms";
 import { Badge, Card, Head, Options, toOpts } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -60,6 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <Head title={`재무제표 분석 · ${client.name}`} desc="금액 단위: 원 · 판단 기준은 일반적인 참고 기준이며 업종에 따라 다를 수 있습니다">
       {editable && <StatementButton clientId={clientId} label="재무제표 입력" />}
       {editable && <StatementImport clientId={clientId} />}
+      {editable && <DocImport clientId={clientId} canBooks canMemo={can(u.role, "consult.edit")} className="btn" />}
       {editable && <FromJournalButton clientId={clientId} years={years} />}
       {st.length > 0 && <a className="btn" href={`/api/export/analysis?client=${clientId}`}>엑셀 다운로드</a>}
       <Link className="btn" href={`/clients/${clientId}`}>거래처 상세</Link>
