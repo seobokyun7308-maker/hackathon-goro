@@ -47,3 +47,10 @@ next-env.d.ts
 /src/generated/prisma
 *.db
 *.db-journal
+
+# 거래처 개인정보 (절대 커밋 금지)
+/date/
+/storage/
+*.xlsx
+*.xls
+*.db-*
