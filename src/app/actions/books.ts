@@ -117,7 +117,9 @@ export async function statementFromJournal(clientId: number, fd: FormData) {
 }
 
 /** 엑셀 불러오기 미리보기에서 고른 연도를 저장합니다. */
-export async function importStatements(clientId: number, items: { year: number; data: Record<string, unknown> }[], fileName: string) {
+const IMPORT_SOURCES = ["엑셀", "PDF", "이미지"] as const;
+
+export async function importStatements(clientId: number, items: { year: number; data: Record<string, unknown> }[], fileName: string, source: string = "엑셀") {
   return run("books.edit", async (u) => {
     if (!Array.isArray(items) || !items.length) throw new AppError("저장할 연도를 골라 주세요.");
     if (items.length > 10) throw new AppError("한 번에 10개 연도까지 저장할 수 있습니다.");
@@ -133,8 +135,9 @@ export async function importStatements(clientId: number, items: { year: number; 
       return { year, data };
     });
     if (new Set(clean.map((c) => c.year)).size !== clean.length) throw new AppError("같은 연도가 두 번 들어 있습니다.");
-    const note = `엑셀 불러오기: ${String(fileName ?? "").slice(0, 150)}`;
-    for (const c of clean) await upsertStatement(u.id, u.name, clientId, c.year, c.data, "엑셀", note);
+    if (!(IMPORT_SOURCES as readonly string[]).includes(source)) throw new AppError("불러온 파일 종류가 올바르지 않습니다.");
+    const note = `${source} 불러오기: ${String(fileName ?? "").slice(0, 150)}`;
+    for (const c of clean) await upsertStatement(u.id, u.name, clientId, c.year, c.data, source, note);
     return { ok: true, message: `${clean.map((c) => c.year).join(", ")}년 재무제표를 저장했습니다.` };
   });
 }

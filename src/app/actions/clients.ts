@@ -3,9 +3,9 @@ import { AppError, date, need, pick, run, str } from "@/lib/action";
 import { audit, changes } from "@/lib/audit";
 import { getUser } from "@/lib/auth";
 import { CLIENT_STATUSES, CONSULT_STATUSES, digits, LEVELS, METHODS, TAX_KIND_OPTIONS, validBiz, today } from "@/lib/const";
-import { filePath } from "@/lib/files";
+import { deleteBlob } from "@/lib/blob";
 import { prisma } from "@/lib/prisma";
-import { unlink } from "node:fs/promises";
+import { maskRrn } from "@/lib/privacy";
 
 const tri = (fd: FormData, k: string) => ({ Y: true, N: false })[String(fd.get(k))] ?? null;
 const opt = (v: string | null, list: string[], label: string) => (v ? pick(v, list, label) : null);
@@ -153,7 +153,8 @@ export async function deleteConsult(id: number) {
 // ── 메모 ──
 export async function saveMemo(clientId: number, id: number | null, fd: FormData) {
   return run("consult.edit", async (u) => {
-    const content = need(fd, "content", "메모");
+    // 주민등록번호는 저장하지 않습니다: 붙여 넣은 글에 섞여 있으면 가린 뒤 저장합니다.
+    const content = maskRrn(need(fd, "content", "메모")).text;
     if (id) {
       const old = await prisma.clientMemo.findUniqueOrThrow({ where: { id } });
       await prisma.clientMemo.update({ where: { id }, data: { content } });
@@ -176,7 +177,7 @@ export async function deleteFile(id: number) {
   return run("consult.edit", async (u) => {
     const f = await prisma.clientFile.delete({ where: { id } });
     await audit(u.name, "삭제", "file", `파일 ${f.fileName}`, { entityId: id, clientId: f.clientId, detail: { fileName: f.fileName, size: f.size } });
-    await unlink(filePath(f.storedAs)).catch(() => {});
+    await deleteBlob(f.storedAs);
   });
 }
 

@@ -4,6 +4,7 @@ import { deleteClient, deleteContact, saveContact } from "@/app/actions/clients"
 import { AuditList } from "@/components/audit-list";
 import { ClientForm, MarkViewed } from "@/components/client-form";
 import { Fav } from "@/components/explorer";
+import { DocImport } from "@/components/doc-import";
 import { FileList, FileUpload } from "@/components/files";
 import { FilingTable, NewFiling } from "@/components/filings";
 import { ActionButton, ModalForm } from "@/components/forms";
@@ -55,7 +56,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div className="card p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold text-navy-900">{c.name}</h1><Fav id={id} on={c.favorites.length > 0} /><Badge>{c.status}</Badge><span className="text-sm text-slate-400">{c.code}</span>
-          <span className="ml-auto flex gap-1.5"><Link prefetch={false} className="btn btn-sm" href={`/journal?client=${id}`}>분개장</Link><Link prefetch={false} className="btn btn-sm" href={`/analysis?client=${id}`}>재무분석</Link></span>
+          <span className="ml-auto flex gap-1.5">{(ed.consult || can(u.role, "books.edit")) && <DocImport clientId={id} canBooks={can(u.role, "books.edit")} canMemo={ed.consult} />}<Link prefetch={false} className="btn btn-sm" href={`/journal?client=${id}`}>분개장</Link><Link prefetch={false} className="btn btn-sm" href={`/analysis?client=${id}`}>재무분석</Link></span>
           {can(u.role, "client.delete") && <span><ActionButton className="btn btn-sm btn-danger" confirm={`'${c.name}' 거래처를 삭제할까요? 시스템 설정에서 복원할 수 있습니다.`} action={deleteClient.bind(null, id)} to="/clients">거래처 삭제</ActionButton></span>}
         </div>
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">{info.map(([k, v]) => <div key={k} className="flex gap-1.5"><dt className="text-slate-500">{k}</dt><dd className="font-medium">{v || "-"}</dd></div>)}</dl>

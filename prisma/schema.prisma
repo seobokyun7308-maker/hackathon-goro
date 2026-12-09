@@ -3,8 +3,9 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+// Supabase(PostgreSQL). 접속 정보는 .env의 DATABASE_URL(앱, 트랜잭션 풀러)·DIRECT_URL(마이그레이션)을 씁니다.
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 // 날짜(신고일·개업일 등)는 시간대 오차를 피하려고 "YYYY-MM-DD" 문자열로 저장합니다.
@@ -160,7 +161,7 @@ model ConsultationHistory {
   @@map("consultation_history")
 }
 
-/// 거래처 첨부파일. 파일 본문은 DB 밖(데이터 폴더/files)에 저장합니다.
+/// 거래처 첨부파일. 파일 본문은 blobs 표에 저장합니다(storedAs = Blob.id). 서버에 디스크가 없는 배포 환경(Vercel)에서도 유지됩니다.
 model ClientFile {
   id        Int      @id @default(autoincrement())
   clientId  Int
@@ -200,8 +201,9 @@ model JournalLine {
   entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
   seq     Int
   account String
-  debit   Int          @default(0)
-  credit  Int          @default(0)
+  /// 원 단위 금액. PostgreSQL Int(최대 약 21억)를 넘는 금액이 있어 double precision(정수 2^53까지 정확)으로 저장합니다.
+  debit   Float        @default(0)
+  credit  Float        @default(0)
   partner String?
   desc    String?
 
@@ -334,7 +336,7 @@ model RecentView {
 model ExcelImportLog {
   id        Int       @id @default(autoincrement())
   fileName  String
-  storedAs  String
+  storedAs  String // 올린 엑셀 원본의 Blob.id
   target    String    @default("CLIENT") // CLIENT | FILING
   status    String    @default("UPLOADED") // UPLOADED | PREVIEW | APPLIED | ROLLED_BACK
   config    String    @default("{}")
@@ -385,4 +387,28 @@ model Setting {
   value String
 
   @@map("settings")
+}
+
+/// 파일 본문 저장소: 첨부파일·엑셀 연동 원본. 목록 조회 때 본문을 읽지 않도록 따로 둡니다.
+model Blob {
+  id        String   @id
+  data      Bytes
+  size      Int
+  createdAt DateTime @default(now())
+
+  @@map("blobs")
+}
+
+/// 시스템 백업: 전체 표 내용을 JSON(gzip)으로 담습니다. 첨부파일 본문(blobs)과 로그인 세션은 제외합니다.
+model Backup {
+  id        Int      @id @default(autoincrement())
+  kind      String // manual | before-restore
+  data      Bytes
+  size      Int
+  tables    Int
+  rows      Int
+  userName  String?
+  createdAt DateTime @default(now())
+
+  @@map("backups")
 }

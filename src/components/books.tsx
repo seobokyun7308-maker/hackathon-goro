@@ -1,4 +1,5 @@
 "use client";
+import { readJson } from "@/lib/http";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { importStatements, saveEntry, saveStatement, statementFromJournal } from "@/app/actions/books";
@@ -143,8 +144,34 @@ export function FromJournalButton({ clientId, years }: { clientId: number; years
   </>;
 }
 
-type ParsedYear = { year: number; data: FsData; found: FsKey[]; checks: { label: string; file: number; calc: number }[] };
-type ParseResult = { years: ParsedYear[]; warnings: string[]; existing: number[]; fileName: string };
+export type ParsedYear = { year: number; data: FsData; found: FsKey[]; checks: { label: string; file: number; calc: number }[] };
+export type ParseResult = { years: ParsedYear[]; warnings: string[]; existing: number[]; fileName: string };
+
+const bad = (y: ParsedYear) => y.checks.filter((c) => c.file !== c.calc);
+
+/** 읽어 온 재무제표 미리보기: 연도별 선택, 기존 자료 덮어씀 표시, 파일 합계와 자동 계산 대조 */
+export function FsPreview({ res, pick, setPick }: { res: ParseResult; pick: Set<number>; setPick: (s: Set<number>) => void }) {
+  return <>
+    {res.years.length > 0 && <div className="overflow-x-auto"><table className="tbl">
+      <thead><tr><th>항목</th>{res.years.map((y) => <th key={y.year} className="text-right">
+        <label className="inline-flex items-center gap-1"><input type="checkbox" checked={pick.has(y.year)} onChange={(e) => { const n = new Set(pick); if (e.target.checked) n.add(y.year); else n.delete(y.year); setPick(n); }} />{y.year}년</label>
+        {res.existing.includes(y.year) && <p className="text-[11px] font-normal text-amber-700">기존 자료 덮어씀</p>}
+        <p className={`text-[11px] font-normal ${bad(y).length ? "text-red-600" : "text-green-700"}`}>{y.checks.length ? (bad(y).length ? `검산 불일치 ${bad(y).length}건` : `검산 ${y.checks.length}건 일치`) : "검산할 합계 없음"}</p>
+      </th>)}</tr></thead>
+      <tbody>{FS_ROWS.map((r) => <tr key={r.key} className={r.sum ? "bg-slate-50 font-semibold" : ""}>
+        <td className={r.label.startsWith(" ") ? "pl-6 text-slate-500" : ""}>{r.label.trim()}</td>
+        {res.years.map((y) => {
+          const f = computeFs(y.data), v = f[r.key], chk = y.checks.find((c) => c.label === r.label.trim());
+          const miss = !r.sum && !y.found.includes(r.key as FsKey);
+          return <td key={y.year} className={`text-right tabular-nums ${v < 0 ? "text-red-600" : ""} ${miss ? "text-slate-300" : ""}`} title={miss ? "파일에 없어 0으로 처리" : ""}>
+            {won(v)}{chk && chk.file !== chk.calc && <p className="text-[11px] font-normal text-red-600">파일: {won(chk.file)}</p>}{chk && chk.file === chk.calc && <span className="ml-1 text-[11px] text-green-700">✓</span>}
+          </td>;
+        })}
+      </tr>)}</tbody>
+    </table></div>}
+    <p className="text-xs text-slate-500">회색 숫자는 파일에서 찾지 못해 0으로 둔 항목입니다. ✓는 파일의 합계와 자동 계산이 일치한 항목입니다.</p>
+  </>;
+}
 
 /** 재무제표 엑셀 불러오기: 파일 읽기 → 미리보기·검산 → 고른 연도만 저장 */
 export function StatementImport({ clientId }: { clientId: number }) {
@@ -157,7 +184,7 @@ export function StatementImport({ clientId }: { clientId: number }) {
     setBusy(true); setErr("");
     try {
       const r = await fetch(`/api/clients/${clientId}/statements`, { method: "POST", body: new FormData(form) });
-      const d = await r.json() as ParseResult & { message?: string };
+      const d = await readJson<ParseResult>(r);
       if (!r.ok) { setErr(d.message ?? "읽지 못했습니다."); return; }
       setRes(d); setPick(new Set(d.years.map((y) => y.year)));
     } catch { setErr("읽지 못했습니다. 연결을 확인해 주세요."); } finally { setBusy(false); }
@@ -169,7 +196,6 @@ export function StatementImport({ clientId }: { clientId: number }) {
     if (!r.ok) { setErr(r.message ?? "저장하지 못했습니다."); return; }
     close(); router.refresh();
   });
-  const bad = (y: ParsedYear) => y.checks.filter((c) => c.file !== c.calc);
   return <>
     <button type="button" className="btn" onClick={() => setOpen(true)}>엑셀 불러오기</button>
     {open && <Modal title="재무제표 엑셀 불러오기" onClose={close} width="w-[min(980px,96vw)]">
@@ -188,24 +214,7 @@ export function StatementImport({ clientId }: { clientId: number }) {
       </form> : <div className="space-y-3">
         <p className="text-sm text-slate-600">{res.fileName} · 연도 {res.years.length}개 인식</p>
         {res.warnings.map((w) => <p key={w} className="text-sm text-amber-700">⚠ {w}</p>)}
-        {res.years.length > 0 && <div className="overflow-x-auto"><table className="tbl">
-          <thead><tr><th>항목</th>{res.years.map((y) => <th key={y.year} className="text-right">
-            <label className="inline-flex items-center gap-1"><input type="checkbox" checked={pick.has(y.year)} onChange={(e) => { const n = new Set(pick); if (e.target.checked) n.add(y.year); else n.delete(y.year); setPick(n); }} />{y.year}년</label>
-            {res.existing.includes(y.year) && <p className="text-[11px] font-normal text-amber-700">기존 자료 덮어씀</p>}
-            <p className={`text-[11px] font-normal ${bad(y).length ? "text-red-600" : "text-green-700"}`}>{y.checks.length ? (bad(y).length ? `검산 불일치 ${bad(y).length}건` : `검산 ${y.checks.length}건 일치`) : "검산할 합계 없음"}</p>
-          </th>)}</tr></thead>
-          <tbody>{FS_ROWS.map((r) => <tr key={r.key} className={r.sum ? "bg-slate-50 font-semibold" : ""}>
-            <td className={r.label.startsWith(" ") ? "pl-6 text-slate-500" : ""}>{r.label.trim()}</td>
-            {res.years.map((y) => {
-              const f = computeFs(y.data), v = f[r.key], chk = y.checks.find((c) => c.label === r.label.trim());
-              const miss = !r.sum && !y.found.includes(r.key as FsKey);
-              return <td key={y.year} className={`text-right tabular-nums ${v < 0 ? "text-red-600" : ""} ${miss ? "text-slate-300" : ""}`} title={miss ? "파일에 없어 0으로 처리" : ""}>
-                {won(v)}{chk && chk.file !== chk.calc && <p className="text-[11px] font-normal text-red-600">파일: {won(chk.file)}</p>}{chk && chk.file === chk.calc && <span className="ml-1 text-[11px] text-green-700">✓</span>}
-              </td>;
-            })}
-          </tr>)}</tbody>
-        </table></div>}
-        <p className="text-xs text-slate-500">회색 숫자는 파일에서 찾지 못해 0으로 둔 항목입니다. ✓는 파일의 합계와 자동 계산이 일치한 항목입니다.</p>
+        <FsPreview res={res} pick={pick} setPick={setPick} />
         {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
         <div className="flex justify-between">
           <button type="button" className="btn" onClick={() => { setRes(null); setErr(""); }}>다른 파일 선택</button>

@@ -1,4 +1,5 @@
 "use client";
+import { readJson } from "@/lib/http";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -18,7 +19,7 @@ export function Uploader() {
       setBusy(true); setErr("");
       try {
         const r = await fetch("/api/import", { method: "POST", body: new FormData(e.currentTarget) });
-        const d = await r.json() as { results?: typeof res; message?: string };
+        const d = await readJson<{ results?: typeof res }>(r);
         if (!r.ok) { setErr(d.message ?? "업로드하지 못했습니다."); return; }
         const list = d.results ?? [];
         setRes(list);

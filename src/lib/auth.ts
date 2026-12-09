@@ -24,7 +24,7 @@ export async function startSession(userId: number) {
   await prisma.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   await prisma.session.create({ data: { tokenHash: sha(token), userId, expiresAt } });
   (await cookies()).set("sid", token, {
-    httpOnly: true, sameSite: "lax", path: "/", expires: expiresAt, secure: process.env.COOKIE_SECURE === "1",
+    httpOnly: true, sameSite: "lax", path: "/", expires: expiresAt, secure: process.env.COOKIE_SECURE === "1" || !!process.env.VERCEL,
   });
 }
 export async function endSession() {

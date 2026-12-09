@@ -1,4 +1,5 @@
 "use client";
+import { readJson } from "@/lib/http";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { deleteFile } from "@/app/actions/clients";
@@ -20,7 +21,7 @@ export function FileUpload({ clientId, accept }: { clientId: number; accept: str
     files.forEach((f) => fd.append("files", f));
     try {
       const r = await fetch(`/api/clients/${clientId}/files`, { method: "POST", body: fd });
-      const d = (await r.json()) as { results?: { name: string; ok: boolean; error?: string }[]; message?: string };
+      const d = await readJson<{ results?: { name: string; ok: boolean; error?: string }[] }>(r);
       if (!r.ok) { setMsg([{ ok: false, text: d.message ?? "올리지 못했습니다." }]); return; }
       setMsg((d.results ?? []).map((x) => ({ ok: x.ok, text: `${x.name}: ${x.ok ? "첨부 완료" : x.error}` })));
       form.current?.reset();
@@ -36,7 +37,7 @@ export function FileUpload({ clientId, accept }: { clientId: number; accept: str
         <input name="note" maxLength={500} placeholder="설명 (선택)" className="input w-auto flex-1" aria-label="파일 설명" />
         <button className="btn btn-primary" disabled={busy}>{busy ? "올리는 중…" : "첨부"}</button>
       </div>
-      <p className="text-xs text-slate-500">파일을 이 칸으로 끌어다 놓아도 됩니다. 한 파일 30MB까지 · 엑셀, PDF, 한글, 워드, 이미지, zip 등</p>
+      <p className="text-xs text-slate-500">파일을 이 칸으로 끌어다 놓아도 됩니다. 엑셀, PDF, 한글, 워드, 이미지, zip 등</p>
       {msg.map((m, i) => <p key={i} role={m.ok ? "status" : "alert"} className={`text-sm ${m.ok ? "text-green-700" : "text-red-600"}`}>{m.text}</p>)}
     </form>
   );
