@@ -1,15 +1,11 @@
 import type { NextConfig } from "next";
 
+// 로그인 사용자별로 항상 최신 데이터를 보여주는 업무 시스템이라 Cache Components는 쓰지 않습니다.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  serverExternalPackages: ["better-sqlite3", "exceljs"],
   turbopack: {
     rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
     },
   },
 };

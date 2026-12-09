@@ -7,11 +7,382 @@ datasource db {
   provider = "sqlite"
 }
 
-// 예시 모델입니다. 주제에 맞게 바꾸거나 지우세요.
+// 날짜(신고일·개업일 등)는 시간대 오차를 피하려고 "YYYY-MM-DD" 문자열로 저장합니다.
+
 model User {
+  id           Int          @id @default(autoincrement())
+  loginId      String       @unique
+  name         String
+  passwordHash String
+  role         String // ADMIN | TAX | STAFF | VIEWER
+  active       Boolean      @default(true)
+  departmentId Int?
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+  sessions     Session[]
+  assignments  ClientAssignment[]
+  filings      TaxFiling[]
+  consultations Consultation[]
+  memos        ClientMemo[]
+  notes        ClientSpecialNote[]
+  favorites    Favorite[]
+  recents      RecentView[]
+  imports      ExcelImportLog[]
+  files        ClientFile[]
+  journals     JournalEntry[]
+  statements   FinancialStatement[]
+
+  @@map("users")
+}
+
+model Session {
+  tokenHash String   @id
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@map("sessions")
+}
+
+model Department {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  users User[]
+
+  @@map("departments")
+}
+
+model Client {
+  id            Int       @id @default(autoincrement())
+  code          String?   @unique
+  name          String
+  bizNo         String?
+  /// 사업자번호 중복 방지용 고유키. 원본 엑셀에서 이미 중복된 거래처만 null입니다.
+  bizNoKey      String?   @unique
+  corpNo        String?
+  ceo           String?
+  /// 대표자가 같은 개인사업자 묶음(주민번호 대신 첫 거래처 코드로 표시)
+  ownerGroup    String?
+  entity        String?
+  taxKind       String?
+  zip           String?
+  address       String?
+  bizType       String?
+  bizItem       String?
+  openDate      String?
+  closeDate     String?
+  taxOffice     String?
+  phone         String?
+  mobile        String?
+  fax           String?
+  email         String?
+  contactName   String?
+  contactPhone  String?
+  bookkeeping   Boolean?
+  bookkeepStart String?
+  withholding   Boolean?
+  status        String    @default("거래중")
+  note          String?
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  contacts      ClientContact[]
+  consultations Consultation[]
+  memos         ClientMemo[]
+  files         ClientFile[]
+  journals      JournalEntry[]
+  statements    FinancialStatement[]
+  notes         ClientSpecialNote[]
+  filings       TaxFiling[]
+  assignment    ClientAssignment?
+  favorites     Favorite[]
+  recents       RecentView[]
+
+  @@index([bizNo])
+  @@map("clients")
+}
+
+model ClientContact {
+  id       Int     @id @default(autoincrement())
+  clientId Int
+  client   Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name     String
+  position String?
+  phone    String?
+  email    String?
+
+  @@map("client_contacts")
+}
+
+model ClientAssignment {
+  clientId  Int      @id
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@map("client_assignments")
+}
+
+model Consultation {
+  id        Int       @id @default(autoincrement())
+  clientId  Int
+  client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date      String
+  time      String?
+  method    String
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id])
+  content   String
+  request   String?
+  action    String?
+  followUp  String?
+  nextDate  String?
+  status    String    @default("미처리")
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  history   ConsultationHistory[]
+
+  @@index([clientId, date])
+  @@map("consultations")
+}
+
+model ConsultationHistory {
+  id             Int          @id @default(autoincrement())
+  consultationId Int
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  before         String
+  userName       String
+  createdAt      DateTime     @default(now())
+
+  @@map("consultation_history")
+}
+
+/// 거래처 첨부파일. 파일 본문은 DB 밖(데이터 폴더/files)에 저장합니다.
+model ClientFile {
   id        Int      @id @default(autoincrement())
-  email     String   @unique
-  name      String?
+  clientId  Int
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  fileName  String
+  storedAs  String   @unique
+  size      Int
+  note      String?
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([clientId])
+  @@map("client_files")
+}
+
+/// 분개장: 전표 한 장 = 차변·대변 여러 줄 (합계가 같아야 저장됨)
+model JournalEntry {
+  id        Int           @id @default(autoincrement())
+  clientId  Int
+  client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date      String
+  memo      String?
+  userId    Int?
+  user      User?         @relation(fields: [userId], references: [id])
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  lines     JournalLine[]
+
+  @@index([clientId, date])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id      Int          @id @default(autoincrement())
+  entryId Int
+  entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  seq     Int
+  account String
+  debit   Int          @default(0)
+  credit  Int          @default(0)
+  partner String?
+  desc    String?
+
+  @@index([account])
+  @@map("journal_lines")
+}
+
+/// 연도별 재무제표 요약 금액 (직접 입력 또는 분개장 집계). data = 항목별 금액 JSON
+model FinancialStatement {
+  id        Int      @id @default(autoincrement())
+  clientId  Int
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  year      Int
+  source    String   @default("직접입력")
+  data      String
+  note      String?
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id])
+  updatedAt DateTime @updatedAt
+
+  @@unique([clientId, year])
+  @@map("financial_statements")
+}
+
+model ClientMemo {
+  id        Int      @id @default(autoincrement())
+  clientId  Int
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  content   String
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@map("client_memos")
+}
+
+model ClientSpecialNote {
+  id        Int      @id @default(autoincrement())
+  clientId  Int
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date      String
+  title     String
+  content   String?
+  level     String // 긴급 | 중요 | 일반
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("client_special_notes")
+}
+
+/// 신고 종류·과세기간별 사무소 공통 일정 (법정기한 / 내부마감 분리)
+model TaxSchedule {
+  id          Int         @id @default(autoincrement())
+  taxType     String
+  year        Int
+  period      String
+  kind        String
+  dueDate     String
+  internalDue String?
+  note        String?
+  filings     TaxFiling[]
+
+  @@unique([taxType, year, period, kind])
+  @@map("tax_schedules")
+}
+
+model TaxFiling {
+  id          Int          @id @default(autoincrement())
+  clientId    Int
+  client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  taxType     String
+  year        Int
+  period      String
+  kind        String
+  dueDate     String?
+  internalDue String?
+  filedDate   String?
+  status      String       @default("예정")
+  assigneeId  Int?
+  assignee    User?        @relation(fields: [assigneeId], references: [id])
+  scheduleId  Int?
+  schedule    TaxSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  note        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  tasks       FilingTask[]
+
+  @@unique([clientId, taxType, year, period, kind])
+  @@index([dueDate])
+  @@map("tax_filings")
+}
+
+/// 신고업무 진행상태가 바뀔 때마다 한 줄씩 쌓이는 처리 내역
+model FilingTask {
+  id         Int       @id @default(autoincrement())
+  filingId   Int
+  filing     TaxFiling @relation(fields: [filingId], references: [id], onDelete: Cascade)
+  fromStatus String?
+  toStatus   String
+  userName   String
+  createdAt  DateTime  @default(now())
+
+  @@map("filing_tasks")
+}
+
+model Favorite {
+  userId   Int
+  clientId Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@map("favorites")
+}
+
+model RecentView {
+  userId   Int
+  clientId Int
+  viewedAt DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@map("recent_views")
+}
+
+model ExcelImportLog {
+  id        Int       @id @default(autoincrement())
+  fileName  String
+  storedAs  String
+  target    String    @default("CLIENT") // CLIENT | FILING
+  status    String    @default("UPLOADED") // UPLOADED | PREVIEW | APPLIED | ROLLED_BACK
+  config    String    @default("{}")
+  message   String?
+  userId    Int?
+  user      User?     @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  appliedAt DateTime?
+  details   ExcelImportDetail[]
+
+  @@map("excel_import_logs")
+}
+
+model ExcelImportDetail {
+  id       Int            @id @default(autoincrement())
+  logId    Int
+  log      ExcelImportLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  rowNo    Int
+  kind     String // NEW | UPDATE | SAME | DUPLICATE | REVIEW | ERROR
+  label    String
+  message  String?
+  data     String
+  diff     String         @default("[]")
+  targetId Int?
+  applied  Boolean        @default(false)
+
+  @@index([logId])
+  @@map("excel_import_details")
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userName  String
+  action    String
+  entity    String
+  entityId  Int?
+  clientId  Int?
+  summary   String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([clientId])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
 }
