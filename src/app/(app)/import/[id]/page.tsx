@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { autoMap, guessTarget, parseExcel, type Table } from "@/lib/excel";
 import type { Mapping, Target } from "@/lib/fields";
 import type { Diff } from "@/lib/importer";
+import { getBlob } from "@/lib/blob";
 import { prisma } from "@/lib/prisma";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ h?: string }> }) {
@@ -17,7 +18,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const config = JSON.parse(log.config) as { sheet?: string; headerRow?: number; taxType?: string; mapping?: Mapping };
   const h = Number((await searchParams).h) || config.headerRow || undefined;
   let tables: Table[] = [];
-  if (live) try { tables = await parseExcel(log.storedAs, h); } catch { /* 원본 파일이 없으면 아래 안내 */ }
+  if (live) try { const b = await getBlob(log.storedAs); if (b) tables = await parseExcel(b, h); } catch { /* 원본 파일이 없으면 아래 안내 */ }
   // 머리글 행을 바꾸면 이전 열 연결은 버립니다.
   const saved = log.status === "PREVIEW" && h === config.headerRow ? { ...config, target: log.target as Target } : {};
   return <>

@@ -1,4 +1,5 @@
 "use client";
+import { readJson } from "@/lib/http";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { importStatements } from "@/app/actions/books";
@@ -33,7 +34,7 @@ export function DocImport({ clientId, canBooks, canMemo, label = "PDF·이미지
     setBusy(true); setErr(""); setFile(f);
     try {
       const r = await fetch(`/api/clients/${clientId}/read-doc`, { method: "POST", body: fd });
-      const d = await r.json() as DocRes & { message?: string };
+      const d = await readJson<DocRes>(r);
       if (!r.ok) { setErr(d.message ?? "읽지 못했습니다."); return; }
       setRes(d); setPick(new Set(d.years.map((y) => y.year)));
       const fs = canBooks && d.years.length > 0;
@@ -63,7 +64,7 @@ export function DocImport({ clientId, canBooks, canMemo, label = "PDF·이미지
       if (doFile && res.masked === 0) {
         const fd = new FormData(); fd.append("files", file); fd.set("note", doFs ? "재무제표 원본" : "PDF·이미지 불러오기 원본");
         const r = await fetch(`/api/clients/${clientId}/files`, { method: "POST", body: fd });
-        const d = await r.json() as { results?: { ok: boolean; error?: string }[]; message?: string };
+        const d = await readJson<{ results?: { ok: boolean; error?: string }[] }>(r);
         const bad = d.results?.find((x) => !x.ok);
         if (!r.ok || bad) throw new Error(bad?.error ?? d.message ?? "원본 파일을 첨부하지 못했습니다.");
         ok.push("원본 첨부");
@@ -84,7 +85,7 @@ export function DocImport({ clientId, canBooks, canMemo, label = "PDF·이미지
         <div className="flex justify-end gap-2"><button type="button" className="btn" onClick={() => { setRes(null); setFile(null); setDone([]); }}>다른 파일 불러오기</button><button type="button" className="btn btn-primary" onClick={close}>닫기</button></div>
       </div> : !res ? <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); read(e.currentTarget); }}>
         <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-          <label className="block"><span className="lbl">파일 (PDF·PNG·JPG, 20MB 이하)</span><input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required className="input" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
+          <label className="block"><span className="lbl">파일 (PDF·PNG·JPG)</span><input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required className="input" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
           <label className="block"><span className="lbl">당기 연도 (재무제표, 자동 인식 실패 시)</span><input type="number" name="year" min={2000} max={2100} className="input" placeholder="예: 2025" /></label>
         </div>
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-600">

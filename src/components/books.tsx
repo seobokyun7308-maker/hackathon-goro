@@ -1,4 +1,5 @@
 "use client";
+import { readJson } from "@/lib/http";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { importStatements, saveEntry, saveStatement, statementFromJournal } from "@/app/actions/books";
@@ -183,7 +184,7 @@ export function StatementImport({ clientId }: { clientId: number }) {
     setBusy(true); setErr("");
     try {
       const r = await fetch(`/api/clients/${clientId}/statements`, { method: "POST", body: new FormData(form) });
-      const d = await r.json() as ParseResult & { message?: string };
+      const d = await readJson<ParseResult>(r);
       if (!r.ok) { setErr(d.message ?? "읽지 못했습니다."); return; }
       setRes(d); setPick(new Set(d.years.map((y) => y.year)));
     } catch { setErr("읽지 못했습니다. 연결을 확인해 주세요."); } finally { setBusy(false); }

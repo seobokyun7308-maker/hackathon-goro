@@ -3,9 +3,8 @@ import { AppError, date, need, pick, run, str } from "@/lib/action";
 import { audit, changes } from "@/lib/audit";
 import { getUser } from "@/lib/auth";
 import { CLIENT_STATUSES, CONSULT_STATUSES, digits, LEVELS, METHODS, TAX_KIND_OPTIONS, validBiz, today } from "@/lib/const";
-import { filePath } from "@/lib/files";
+import { deleteBlob } from "@/lib/blob";
 import { prisma } from "@/lib/prisma";
-import { unlink } from "node:fs/promises";
 import { maskRrn } from "@/lib/privacy";
 
 const tri = (fd: FormData, k: string) => ({ Y: true, N: false })[String(fd.get(k))] ?? null;
@@ -178,7 +177,7 @@ export async function deleteFile(id: number) {
   return run("consult.edit", async (u) => {
     const f = await prisma.clientFile.delete({ where: { id } });
     await audit(u.name, "삭제", "file", `파일 ${f.fileName}`, { entityId: id, clientId: f.clientId, detail: { fileName: f.fileName, size: f.size } });
-    await unlink(filePath(f.storedAs)).catch(() => {});
+    await deleteBlob(f.storedAs);
   });
 }
 

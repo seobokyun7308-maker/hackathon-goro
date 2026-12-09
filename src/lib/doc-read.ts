@@ -1,16 +1,17 @@
 // PDF·이미지 문서 읽기: 모두 이 컴퓨터 안에서 처리합니다(외부 AI·OCR 서비스로 보내지 않음).
 // - PDF: 글자 정보(텍스트 레이어)를 위치와 함께 꺼냅니다. 스캔본처럼 글자 정보가 없으면 읽지 못합니다.
-// - PNG·JPG: tesseract.js 글자 인식(OCR, 한글+영문). 언어 데이터는 처음 한 번 내려받아 데이터 폴더에 보관합니다.
+// - PNG·JPG: tesseract.js 글자 인식(OCR, 한글+영문). 언어 데이터는 처음 한 번 내려받아 캐시 폴더에 보관합니다(Vercel은 /tmp).
 // 꺼낸 글자는 위치로 줄·칸을 맞춰 표(grid)로 만들고, 재무제표 읽기(parseFsGrid)와 메모 본문에 함께 씁니다.
 import path from "node:path";
 import fs from "node:fs";
-import { DATA_DIR } from "./paths";
+import { UPLOAD_MAX } from "./blob";
+import { CACHE_DIR } from "./paths";
 import { parseAmount } from "./books";
 import { parseFsGrid, type Parsed } from "./fs-import";
 import { maskRrn } from "./privacy";
 
 export const DOC_EXTS = [".pdf", ".png", ".jpg", ".jpeg"];
-export const DOC_MAX = 20 * 1024 * 1024;
+export const DOC_MAX = Math.min(20 * 1024 * 1024, UPLOAD_MAX);
 const MAX_PAGES = 30;
 
 type Tok = { s: string; x: number; y: number; w: number; h: number };
@@ -87,7 +88,7 @@ async function readPdf(buf: Uint8Array) {
 
 async function readImage(buf: Buffer) {
   const { createWorker, PSM } = await import("tesseract.js");
-  const cachePath = path.join(DATA_DIR, "ocr");
+  const cachePath = path.join(CACHE_DIR, "ocr");
   fs.mkdirSync(cachePath, { recursive: true });
   const worker = await createWorker(["kor", "eng"], 1, { cachePath });
   try {

@@ -116,9 +116,11 @@ function stripResidentNo(t: Table): Table {
   return { ...t, headers: [...t.headers, "동일대표자묶음"], rows };
 }
 
-export async function parseExcel(file: string, headerRow?: number): Promise<Table[]> {
+/** file: 파일 경로(초기 구축 스크립트) 또는 파일 내용(업로드·DB 보관 원본) */
+export async function parseExcel(file: string | Uint8Array, headerRow?: number): Promise<Table[]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(file);
+  if (typeof file === "string") await wb.xlsx.readFile(file);
+  else await wb.xlsx.load(Buffer.from(file) as unknown as ArrayBuffer);
   return wb.worksheets.filter((s) => s.rowCount > 0).map((s) => {
     if (s.rowCount > 20000 || s.columnCount > 200) throw new Error("시트가 너무 큽니다 (최대 20,000행·200열).");
     const g = Array.from({ length: s.rowCount }, (_, r) =>

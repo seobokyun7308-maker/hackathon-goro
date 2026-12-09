@@ -1,5 +1,6 @@
 "use server";
 import { AppError, run, str } from "@/lib/action";
+import { getBlob } from "@/lib/blob";
 import { parseExcel } from "@/lib/excel";
 import { FIELDS, type Mapping, type Target } from "@/lib/fields";
 import { applyImport, previewClients, previewFilings, rollbackImport, savePreview } from "@/lib/importer";
@@ -11,7 +12,9 @@ export async function previewImport(id: number, fd: FormData) {
     if (log.status !== "UPLOADED" && log.status !== "PREVIEW") throw new AppError("이미 반영된 업로드입니다.");
     const target: Target = fd.get("target") === "FILING" ? "FILING" : "CLIENT";
     const headerRow = Number(fd.get("headerRow")) || undefined, sheet = str(fd, "sheet"), fallback = str(fd, "taxType") ?? undefined;
-    const t = (await parseExcel(log.storedAs, headerRow)).find((x) => x.sheet === sheet);
+    const file = await getBlob(log.storedAs);
+    if (!file) throw new AppError("원본 파일이 없습니다. 다시 업로드해 주세요.");
+    const t = (await parseExcel(file, headerRow)).find((x) => x.sheet === sheet);
     if (!t) throw new AppError("시트를 찾을 수 없습니다.");
     const mapping: Mapping = {};
     for (const f of Object.keys(FIELDS[target])) {

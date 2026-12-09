@@ -110,19 +110,19 @@ export async function saveSettings(fd: FormData) {
 
 export async function backupNow() {
   return run("system.manage", async (u) => {
-    const f = createBackup("manual");
-    await audit(u.name, "백업", "system", f);
+    const b = await createBackup("manual", u.name);
+    await audit(u.name, "백업", "system", `백업 #${b.id} (표 ${b.tables}개, ${b.rows.toLocaleString()}행)`);
     return "백업을 만들었습니다.";
   });
 }
-export async function restoreNow(file: string): Promise<Result> {
+export async function restoreNow(id: number): Promise<Result> {
   const r = await run("system.manage", async (u) => {
     try {
-      restoreBackup(file);
+      await restoreBackup(id, u.name);
     } catch (e) {
       throw new AppError(e instanceof Error ? e.message : "복구하지 못했습니다.");
     }
-    await audit(u.name, "복구", "system", `${file}에서 복구`);
+    await audit(u.name, "복구", "system", `백업 #${id}에서 복구`);
     return "복구했습니다. 다시 로그인해 주세요.";
   });
   return r;

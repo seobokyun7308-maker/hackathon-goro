@@ -1,5 +1,6 @@
 // date 폴더의 회사등록 엑셀로 거래처를 구축합니다. 이미 거래처가 있으면 아무것도 하지 않습니다.
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { putBlob } from "../src/lib/blob";
 import path from "node:path";
 import { autoMap, parseExcel } from "../src/lib/excel";
 import { applyImport, previewClients, savePreview } from "../src/lib/importer";
@@ -12,7 +13,7 @@ async function main() {
     for (const t of await parseExcel(full)) {
       const mapping = autoMap(t.headers, "CLIENT");
       if (!("name" in mapping)) { console.log(`${f}/${t.sheet}: 상호명 열이 없어 건너뜀`); continue; }
-      const log = await prisma.excelImportLog.create({ data: { fileName: f, storedAs: full } });
+      const log = await prisma.excelImportLog.create({ data: { fileName: f, storedAs: await putBlob(readFileSync(full), ".xlsx") } });
       const details = await previewClients(t, mapping);
       await savePreview(log.id, "CLIENT", { sheet: t.sheet, mapping }, details);
       // 최초 구축은 중복·번호 없음도 모두 등록하고 화면에서 '확인 필요'로 표시합니다.
